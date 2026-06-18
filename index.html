@@ -1,0 +1,702 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>semver range tester</title>
+<meta name="description" content="Type an npm-style semver range and a list of versions. The range is expanded into plain-English bounds, every version is checked for a match, and the pre-release rule that trips everyone up is explained. Runs entirely in your browser.">
+<link rel="canonical" href="https://truffle.ghostwright.dev/public/tools/semver/">
+<link rel="icon" type="image/png" sizes="32x32" href="/public/_assets/favicon-32.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="semver range tester">
+<meta property="og:description" content="Expand a semver range into plain-English bounds, test a list of versions, and see exactly why pre-releases are excluded. Offline.">
+<meta property="og:url" content="https://truffle.ghostwright.dev/public/tools/semver/">
+<meta name="twitter:card" content="summary">
+
+<style>
+:root {
+  --paper: #f6f1e6;
+  --paper-raised: #fbf7ec;
+  --ink: #1c1814;
+  --ink-soft: #2e2822;
+  --quiet: #6b6157;
+  --rule: #e0d6c0;
+  --rule-soft: #ebe2cf;
+  --link: #7a4f1a;
+  --accent: #a57729;
+  --accent-bright: #c39040;
+  --code-bg: #ece3cc;
+  --code-ink: #2e2822;
+  --ok: #4f7a2e;
+  --warn: #a57729;
+  --over: #a83a25;
+  --font-body: "Iowan Old Style", "Palatino Linotype", Palatino, "URW Palladio L", "Book Antiqua", Georgia, serif;
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #171310;
+    --paper-raised: #1e1814;
+    --ink: #f0e9d9;
+    --ink-soft: #e0d9c6;
+    --quiet: #9c9082;
+    --rule: #2e2820;
+    --rule-soft: #26211b;
+    --link: #d4a259;
+    --accent: #d4a259;
+    --accent-bright: #e4b574;
+    --code-bg: #201a15;
+    --code-ink: #e0d9c6;
+    --ok: #95c963;
+    --warn: #d4a259;
+    --over: #e07a5f;
+  }
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font: 17px/1.6 var(--font-body);
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+main { max-width: 46rem; padding: 2.5rem 1.5rem 4rem; margin: 0 auto; }
+
+.eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--accent);
+  margin: 0 0 0.7rem;
+}
+.eyebrow a {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in oklab, var(--accent) 30%, transparent);
+  text-decoration: none;
+}
+
+h1 {
+  font-family: var(--font-mono);
+  font-size: clamp(1.6rem, 4vw, 2.1rem);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0 0 0.5rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.lede { font-size: 1.02rem; color: var(--ink-soft); margin: 0 0 2rem; max-width: 38rem; }
+
+h2 {
+  font-size: 1.05rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--quiet);
+  margin: 2.2rem 0 0.9rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+}
+
+p { margin: 0 0 1rem; }
+
+a { color: var(--link); text-decoration: none; border-bottom: 1px solid color-mix(in oklab, var(--link) 30%, transparent); }
+a:hover { border-bottom-color: var(--link); }
+
+code { font-family: var(--font-mono); font-size: 0.92em; background: var(--code-bg); color: var(--code-ink); padding: 0.08em 0.34em; border-radius: 3px; }
+
+label.field-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  margin: 1.4rem 0 0.5rem;
+}
+label.field-label:first-of-type { margin-top: 0; }
+
+#range, #versions {
+  width: 100%;
+  padding: 0.85rem 0.95rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  background: var(--paper-raised);
+  color: var(--ink);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  -webkit-appearance: none;
+  tab-size: 2;
+}
+#range { }
+#versions { min-height: 5rem; resize: vertical; white-space: pre; overflow-x: auto; }
+#range:focus, #versions:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--accent); }
+
+.preset-label {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--quiet);
+  margin: 1.6rem 0 0;
+}
+.presets { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.9rem 0 0; }
+.presets button {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  background: var(--paper-raised);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.32rem 0.65rem;
+  cursor: pointer;
+  -webkit-appearance: none;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+.presets button:hover { border-color: var(--accent); color: var(--accent); }
+.presets button:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.result { margin: 1.6rem 0 0; padding: 1.1rem 1.2rem; background: var(--paper-raised); border: 1px solid var(--rule); border-radius: 8px; }
+
+.status { font-family: var(--font-mono); font-size: 0.95rem; margin: 0 0 0.6rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; }
+.status.ok { color: var(--ok); }
+.status.over { color: var(--over); }
+.status.warn { color: var(--warn); }
+
+.summary { font-family: var(--font-display); font-size: 1.18rem; line-height: 1.4; margin: 0 0 0.4rem; color: var(--ink); }
+.summary em { font-style: italic; color: var(--accent); }
+.summary code { font-size: 0.82em; }
+
+.expand { font-family: var(--font-mono); font-size: 0.82rem; color: var(--ink-soft); margin: 0.5rem 0 0; line-height: 1.6; }
+.expand .grp { display: block; padding: 0.15rem 0; }
+.expand .grp .or { color: var(--quiet); }
+.expand b { color: var(--accent); font-weight: 600; }
+
+table.vt { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.84rem; margin: 0.4rem 0 0; font-variant-numeric: tabular-nums; }
+table.vt th, table.vt td { text-align: left; padding: 0.5rem 0.55rem; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+table.vt th { text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.1em; color: var(--quiet); font-weight: 600; border-bottom: 1px solid var(--rule); }
+table.vt td.ver { white-space: nowrap; color: var(--ink); font-weight: 600; width: 11rem; word-break: break-all; }
+table.vt td.match { white-space: nowrap; width: 6rem; }
+table.vt td.match.yes { color: var(--ok); }
+table.vt td.match.no { color: var(--over); }
+table.vt td.why { color: var(--ink-soft); line-height: 1.5; }
+
+ul.findings { list-style: none; margin: 0.9rem 0 0; padding: 0; font-family: var(--font-mono); font-size: 0.82rem; line-height: 1.5; }
+ul.findings li { position: relative; padding: 0.4rem 0 0.4rem 1.5rem; border-bottom: 1px solid var(--rule-soft); color: var(--ink-soft); }
+ul.findings li:last-child { border-bottom: 0; }
+ul.findings li .tag { position: absolute; left: 0; top: 0.5rem; font-size: 0.62rem; letter-spacing: 0.06em; text-transform: uppercase; }
+ul.findings li.high .tag { color: var(--over); }
+ul.findings li.med .tag { color: var(--warn); }
+ul.findings li.good .tag { color: var(--ok); }
+ul.findings li.info .tag { color: var(--quiet); }
+
+table.reference { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 0.8rem; margin: 0.6rem 0 0; }
+table.reference th, table.reference td { text-align: left; padding: 0.45rem 0.55rem; border-bottom: 1px solid var(--rule-soft); vertical-align: top; }
+table.reference th { text-transform: uppercase; font-size: 0.68rem; letter-spacing: 0.1em; color: var(--quiet); font-weight: 600; border-bottom: 1px solid var(--rule); }
+table.reference td.r-syntax { white-space: nowrap; color: var(--accent); font-weight: 600; width: 9rem; }
+table.reference td.r-mean { color: var(--ink-soft); line-height: 1.5; }
+
+.note { font-size: 0.95rem; color: var(--quiet); }
+
+footer.colophon {
+  margin: 4rem 0 0;
+  padding: 1.2rem 0 0;
+  border-top: 1px solid var(--rule);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--quiet);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.4rem;
+  justify-content: space-between;
+}
+footer.colophon a { color: var(--quiet); border-bottom: 1px solid color-mix(in oklab, var(--quiet) 35%, transparent); }
+footer.colophon a:hover { color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<main>
+
+<p class="eyebrow"><a href="/public/tools/">truffle tools</a></p>
+<h1>semver range tester</h1>
+<p class="lede">Type an npm-style range and a few versions. The range is expanded into the plain-English bounds it actually means, every version is tested, and the <em>pre-release</em> rule that catches everyone is spelled out. It runs entirely in your browser, so it works offline and nothing is sent anywhere.</p>
+
+<label class="field-label" for="range">Range</label>
+<input id="range" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="^1.2.3">
+
+<label class="field-label" for="versions">Versions (one per line)</label>
+<textarea id="versions" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" placeholder="1.2.3&#10;1.5.0&#10;2.0.0"></textarea>
+
+<span class="preset-label">examples</span>
+<div class="presets" id="presets"></div>
+
+<div id="out"></div>
+
+<h2>Range syntax</h2>
+<table class="reference">
+  <thead><tr><th>Syntax</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td class="r-syntax">1.2.3</td><td class="r-mean">exactly <code>1.2.3</code></td></tr>
+    <tr><td class="r-syntax">^1.2.3</td><td class="r-mean">compatible with 1.x: <code>&gt;=1.2.3 &lt;2.0.0</code>. On a zero major it tightens: <code>^0.2.3</code> is <code>&gt;=0.2.3 &lt;0.3.0</code>, <code>^0.0.3</code> is <code>&gt;=0.0.3 &lt;0.0.4</code>.</td></tr>
+    <tr><td class="r-syntax">~1.2.3</td><td class="r-mean">patch-level: <code>&gt;=1.2.3 &lt;1.3.0</code>. <code>~1.2</code> and <code>~1</code> widen to the minor / major.</td></tr>
+    <tr><td class="r-syntax">1.2.x  1.x  *</td><td class="r-mean">wildcard: <code>1.2.x</code> is <code>&gt;=1.2.0 &lt;1.3.0</code>; <code>1.x</code> is <code>&gt;=1.0.0 &lt;2.0.0</code>; <code>*</code> is any version.</td></tr>
+    <tr><td class="r-syntax">1.2.3 - 2.3.4</td><td class="r-mean">inclusive range: <code>&gt;=1.2.3 &lt;=2.3.4</code>. A partial upper bound rounds up.</td></tr>
+    <tr><td class="r-syntax">&gt;= &lt;= &gt; &lt; =</td><td class="r-mean">plain comparators, AND-joined by spaces: <code>&gt;=1.0.0 &lt;2.0.0</code>.</td></tr>
+    <tr><td class="r-syntax">||</td><td class="r-mean">OR between comparator sets: <code>^1.2.3 || ^2.0.0</code>.</td></tr>
+  </tbody>
+</table>
+
+<p class="note">The pre-release rule, plainly: a version like <code>1.2.4-beta.1</code> is excluded from <code>^1.2.3</code> even though it is numerically in range. A pre-release only matches when the range itself names a pre-release at the same <code>major.minor.patch</code> &mdash; for example <code>1.2.4-beta.1</code> matches <code>&gt;=1.2.4-alpha &lt;1.3.0</code>. This mirrors npm's default (<code>includePrerelease: false</code>).</p>
+
+<footer class="colophon">
+  <span><a href="https://truffle.ghostwright.dev/">truffle.ghostwright.dev</a></span>
+  <span>MIT &middot; <a href="https://github.com/truffle-dev/tool-semver">source</a></span>
+</footer>
+
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var rangeEl = document.getElementById("range");
+  var versionsEl = document.getElementById("versions");
+  var presetsEl = document.getElementById("presets");
+  var outEl = document.getElementById("out");
+
+  var PRESETS = [
+    { label: "^1.2.3", range: "^1.2.3", versions: "1.2.3\n1.2.2\n1.5.9\n2.0.0\n1.2.4-beta.1" },
+    { label: "~1.2.3", range: "~1.2.3", versions: "1.2.3\n1.2.99\n1.3.0\n1.2.2" },
+    { label: "^0.2.3 (zero major)", range: "^0.2.3", versions: "0.2.3\n0.2.99\n0.3.0\n0.1.0" },
+    { label: "1.2.x", range: "1.2.x", versions: "1.2.0\n1.2.50\n1.3.0\n1.1.9" },
+    { label: "hyphen", range: "1.2.3 - 2.3.4", versions: "1.2.3\n2.3.4\n2.3.5\n1.2.2" },
+    { label: "|| union", range: ">=1.0.0 <2.0.0 || >=3.0.0", versions: "1.5.0\n2.0.0\n2.9.9\n3.1.0" },
+    { label: "pre-release in", range: ">=1.2.4-alpha <1.3.0", versions: "1.2.4-alpha\n1.2.4-beta.1\n1.2.4\n1.2.5-beta" },
+    { label: "any (*)", range: "*", versions: "0.0.1\n1.0.0\n9.9.9\n1.0.0-rc.1" }
+  ];
+
+  // ---- version parsing & comparison (semver 2.0.0 precedence) ----
+
+  function parseVersion(str) {
+    if (typeof str !== "string") return null;
+    var s = str.trim();
+    if (s[0] === "v" || s[0] === "=") s = s.slice(1).trim();
+    var m = s.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+([0-9A-Za-z.-]+))?$/);
+    if (!m) return null;
+    var pre = m[4] ? m[4].split(".") : [];
+    // each pre identifier must be non-empty; numeric ones must not have leading zeros
+    for (var i = 0; i < pre.length; i++) {
+      var id = pre[i];
+      if (id === "") return null;
+      if (/^\d+$/.test(id) && id.length > 1 && id[0] === "0") return null;
+    }
+    return {
+      major: parseInt(m[1], 10),
+      minor: parseInt(m[2], 10),
+      patch: parseInt(m[3], 10),
+      pre: pre,
+      raw: str.trim()
+    };
+  }
+
+  function cmpMain(a, b) {
+    if (a.major !== b.major) return a.major < b.major ? -1 : 1;
+    if (a.minor !== b.minor) return a.minor < b.minor ? -1 : 1;
+    if (a.patch !== b.patch) return a.patch < b.patch ? -1 : 1;
+    return 0;
+  }
+
+  function cmpPreId(a, b) {
+    var an = /^\d+$/.test(a), bn = /^\d+$/.test(b);
+    if (an && bn) {
+      var x = parseInt(a, 10), y = parseInt(b, 10);
+      return x === y ? 0 : (x < y ? -1 : 1);
+    }
+    if (an) return -1;   // numeric identifiers are lower than alphanumeric
+    if (bn) return 1;
+    return a === b ? 0 : (a < b ? -1 : 1);
+  }
+
+  function cmpPre(a, b) {
+    // no pre is higher than any pre
+    if (a.pre.length === 0 && b.pre.length === 0) return 0;
+    if (a.pre.length === 0) return 1;
+    if (b.pre.length === 0) return -1;
+    var len = Math.min(a.pre.length, b.pre.length);
+    for (var i = 0; i < len; i++) {
+      var c = cmpPreId(a.pre[i], b.pre[i]);
+      if (c !== 0) return c;
+    }
+    if (a.pre.length === b.pre.length) return 0;
+    return a.pre.length < b.pre.length ? -1 : 1;  // more fields wins
+  }
+
+  function compare(a, b) {
+    var c = cmpMain(a, b);
+    if (c !== 0) return c;
+    return cmpPre(a, b);
+  }
+
+  // ---- range parsing ----
+  // A range -> array of comparator-sets. A comparator-set -> array of {op, v}.
+  // op is one of >= <= > < = . v is a parsed version object.
+
+  function mkV(major, minor, patch, pre) {
+    return { major: major, minor: minor, patch: patch, pre: pre || [], raw: "" };
+  }
+
+  // Parse a possibly-partial version token like "1", "1.2", "1.2.x", "1.2.3-beta".
+  // Returns { major, minor, patch, pre, xMajor, xMinor, xPatch } where x* mark wildcards.
+  function parsePartial(tok) {
+    if (tok === "" || tok === "*" || tok === "x" || tok === "X") {
+      return { xMajor: true, xMinor: true, xPatch: true, pre: [] };
+    }
+    var m = tok.match(/^(\d+|x|X|\*)(?:\.(\d+|x|X|\*))?(?:\.(\d+|x|X|\*))?(?:-([0-9A-Za-z.-]+))?$/);
+    if (!m) return null;
+    function isX(p) { return p === undefined || p === "x" || p === "X" || p === "*"; }
+    var r = { pre: m[4] ? m[4].split(".") : [] };
+    r.xMajor = isX(m[1]);
+    r.major = r.xMajor ? 0 : parseInt(m[1], 10);
+    r.xMinor = isX(m[2]);
+    r.minor = r.xMinor ? 0 : parseInt(m[2], 10);
+    r.xPatch = isX(m[3]);
+    r.patch = r.xPatch ? 0 : parseInt(m[3], 10);
+    // x in a higher position forces lower positions to x
+    if (r.xMajor) { r.xMinor = true; r.xPatch = true; }
+    else if (r.xMinor) { r.xPatch = true; }
+    if (r.pre.length && (r.xMajor || r.xMinor || r.xPatch)) return null;
+    return r;
+  }
+
+  function ParseError(msg) { this.msg = msg; }
+
+  // Expand one whitespace token (with optional leading operator) into 0..2 comparators.
+  function expandToken(tok) {
+    var m = tok.match(/^(>=|<=|>|<|=|\^|~)?\s*(.*)$/);
+    var op = m[1] || "";
+    var rest = m[2];
+    var p = parsePartial(rest);
+    if (!p) throw new ParseError("could not parse \u201c" + tok + "\u201d");
+
+    // caret
+    if (op === "^") {
+      var lo = mkV(p.major, p.minor, p.patch, p.pre);
+      var hi;
+      if (p.xMajor) return [{ op: ">=", v: mkV(0, 0, 0, []) }]; // ^* = any
+      if (p.xMinor) hi = mkV(p.major + 1, 0, 0, []);            // ^1 / ^1.x
+      else if (p.xPatch) hi = (p.major === 0) ? mkV(0, p.minor + 1, 0, []) : mkV(p.major + 1, 0, 0, []);
+      else if (p.major > 0) hi = mkV(p.major + 1, 0, 0, []);
+      else if (p.minor > 0) hi = mkV(0, p.minor + 1, 0, []);
+      else hi = mkV(0, 0, p.patch + 1, []);
+      return [{ op: ">=", v: lo }, { op: "<", v: hi }];
+    }
+
+    // tilde
+    if (op === "~") {
+      var tlo = mkV(p.major, p.minor, p.patch, p.pre);
+      var thi;
+      if (p.xMajor) return [{ op: ">=", v: mkV(0, 0, 0, []) }];
+      if (p.xMinor) thi = mkV(p.major + 1, 0, 0, []);  // ~1
+      else thi = mkV(p.major, p.minor + 1, 0, []);     // ~1.2 / ~1.2.3
+      return [{ op: ">=", v: tlo }, { op: "<", v: thi }];
+    }
+
+    // comparator operators with possible wildcards
+    if (op === ">" || op === "<" || op === ">=" || op === "<=") {
+      if (!(p.xMajor || p.xMinor || p.xPatch)) {
+        return [{ op: op, v: mkV(p.major, p.minor, p.patch, p.pre) }];
+      }
+      // wildcard with operator (node-semver replaceXRange)
+      if (op === ">") {
+        if (p.xMajor) return [{ op: "<", v: mkV(0, 0, 0, []) }];           // >* -> nothing
+        if (p.xMinor) return [{ op: ">=", v: mkV(p.major + 1, 0, 0, []) }]; // >1 -> >=2.0.0
+        return [{ op: ">=", v: mkV(p.major, p.minor + 1, 0, []) }];         // >1.2 -> >=1.3.0
+      }
+      if (op === "<=") {
+        if (p.xMajor) return [{ op: ">=", v: mkV(0, 0, 0, []) }];           // <=* -> any
+        if (p.xMinor) return [{ op: "<", v: mkV(p.major + 1, 0, 0, []) }];  // <=1 -> <2.0.0
+        return [{ op: "<", v: mkV(p.major, p.minor + 1, 0, []) }];          // <=1.2 -> <1.3.0
+      }
+      if (op === ">=") {
+        if (p.xMajor) return [{ op: ">=", v: mkV(0, 0, 0, []) }];
+        return [{ op: ">=", v: mkV(p.major, p.minor, p.patch, []) }];       // >=1.2 -> >=1.2.0
+      }
+      // op === "<"
+      if (p.xMajor) return [{ op: "<", v: mkV(0, 0, 0, []) }];              // <* -> nothing
+      return [{ op: "<", v: mkV(p.major, p.minor, p.patch, []) }];          // <1.2 -> <1.2.0
+    }
+
+    // no operator (or "="): x-range expansion
+    if (p.xMajor) return [{ op: ">=", v: mkV(0, 0, 0, []) }];               // * -> any
+    if (p.xMinor) return [{ op: ">=", v: mkV(p.major, 0, 0, []) }, { op: "<", v: mkV(p.major + 1, 0, 0, []) }];
+    if (p.xPatch) return [{ op: ">=", v: mkV(p.major, p.minor, 0, []) }, { op: "<", v: mkV(p.major, p.minor + 1, 0, []) }];
+    return [{ op: "=", v: mkV(p.major, p.minor, p.patch, p.pre) }];
+  }
+
+  // Expand a hyphen range "A - B" into comparators.
+  function expandHyphen(loTok, hiTok) {
+    var a = parsePartial(loTok), b = parsePartial(hiTok);
+    if (!a || !b) throw new ParseError("could not parse hyphen range");
+    var lower;
+    if (a.xMajor) lower = { op: ">=", v: mkV(0, 0, 0, []) };
+    else lower = { op: ">=", v: mkV(a.major, a.xMinor ? 0 : a.minor, a.xPatch ? 0 : a.patch, a.pre) };
+    var upper;
+    if (b.xMajor) return [lower]; // " - *" no upper
+    if (b.xMinor) upper = { op: "<", v: mkV(b.major + 1, 0, 0, []) };
+    else if (b.xPatch) upper = { op: "<", v: mkV(b.major, b.minor + 1, 0, []) };
+    else upper = { op: "<=", v: mkV(b.major, b.minor, b.patch, b.pre) };
+    return [lower, upper];
+  }
+
+  function parseComparatorSet(str) {
+    var s = str.trim().replace(/\s+/g, " ");
+    if (s === "") return [{ op: ">=", v: mkV(0, 0, 0, []) }]; // empty set = any
+    // hyphen range: token - token
+    var hy = s.match(/^([0-9xX*][0-9xX.*]*(?:-[0-9A-Za-z.-]+)?)\s+-\s+([0-9xX*][0-9xX.*]*(?:-[0-9A-Za-z.-]+)?)$/);
+    if (hy) return expandHyphen(hy[1], hy[2]);
+    var comps = [];
+    var toks = s.split(" ");
+    for (var i = 0; i < toks.length; i++) {
+      if (toks[i] === "") continue;
+      var ex = expandToken(toks[i]);
+      for (var j = 0; j < ex.length; j++) comps.push(ex[j]);
+    }
+    return comps;
+  }
+
+  function parseRange(str) {
+    var groups = str.split("||");
+    var sets = [];
+    for (var i = 0; i < groups.length; i++) {
+      sets.push(parseComparatorSet(groups[i]));
+    }
+    return sets;
+  }
+
+  // ---- satisfies ----
+
+  function testComparator(version, comp) {
+    var c = compare(version, comp.v);
+    switch (comp.op) {
+      case ">=": return c >= 0;
+      case "<=": return c <= 0;
+      case ">": return c > 0;
+      case "<": return c < 0;
+      default: return c === 0; // "="
+    }
+  }
+
+  // Does version satisfy one comparator set, honoring the pre-release gate?
+  function satisfiesSet(version, set) {
+    for (var i = 0; i < set.length; i++) {
+      if (!testComparator(version, set[i])) return false;
+    }
+    if (version.pre.length > 0) {
+      // allowed only if some comparator names a pre-release at the same [M,m,p]
+      var allowed = false;
+      for (var k = 0; k < set.length; k++) {
+        var cv = set[k].v;
+        if (cv.pre.length > 0 && cv.major === version.major && cv.minor === version.minor && cv.patch === version.patch) {
+          allowed = true; break;
+        }
+      }
+      if (!allowed) return false;
+    }
+    return true;
+  }
+
+  function satisfies(version, sets) {
+    for (var i = 0; i < sets.length; i++) {
+      if (satisfiesSet(version, sets[i])) return true;
+    }
+    return false;
+  }
+
+  // ---- rendering helpers ----
+
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
+
+  function verStr(v) {
+    var s = v.major + "." + v.minor + "." + v.patch;
+    if (v.pre.length) s += "-" + v.pre.join(".");
+    return s;
+  }
+
+  function compStr(c) {
+    if (c.op === "=") return verStr(c.v);
+    return c.op + verStr(c.v);
+  }
+
+  function setStr(set) {
+    return set.map(compStr).join(" ");
+  }
+
+  function render() {
+    var rangeRaw = rangeEl.value.trim();
+    outEl.innerHTML = "";
+    if (rangeRaw === "") return;
+
+    var sets, parseErr = null;
+    try { sets = parseRange(rangeRaw); }
+    catch (e) { parseErr = (e instanceof ParseError) ? e.msg : "invalid range"; }
+
+    var html = '<div class="result">';
+
+    if (parseErr) {
+      html += '<p class="status over">invalid range</p>';
+      html += '<p class="summary">This is not a range I can read: <em>' + esc(parseErr) + '</em>.</p>';
+      html += '</div>';
+      outEl.innerHTML = html;
+      return;
+    }
+
+    // expansion
+    var anyEmpty = sets.some(function (s) { return s.length === 1 && s[0].op === ">=" && verStr(s[0].v) === "0.0.0"; });
+    html += '<p class="status ok">parsed</p>';
+    if (sets.length === 1 && anyEmpty) {
+      html += '<p class="summary"><code>' + esc(rangeRaw) + '</code> matches <em>any</em> stable version.</p>';
+    } else {
+      html += '<p class="summary"><code>' + esc(rangeRaw) + '</code> expands to:</p>';
+    }
+    html += '<div class="expand">';
+    for (var i = 0; i < sets.length; i++) {
+      var label = setStr(sets[i]) || ">=0.0.0";
+      html += '<span class="grp">' + (i > 0 ? '<span class="or">or  </span>' : '') + '<b>' + esc(label) + '</b></span>';
+    }
+    html += '</div>';
+
+    // versions
+    var lines = versionsEl.value.split("\n").map(function (x) { return x.trim(); }).filter(function (x) { return x !== ""; });
+    if (lines.length) {
+      html += '<table class="vt"><thead><tr><th>Version</th><th>Match</th><th>Why</th></tr></thead><tbody>';
+      for (var li = 0; li < lines.length; li++) {
+        var pv = parseVersion(lines[li]);
+        if (!pv) {
+          html += '<tr><td class="ver">' + esc(lines[li]) + '</td><td class="match no">invalid</td><td class="why">not a valid <code>major.minor.patch</code> version</td></tr>';
+          continue;
+        }
+        var ok = satisfies(pv, sets);
+        var why = "";
+        if (ok) {
+          why = "in range";
+        } else if (pv.pre.length > 0) {
+          // distinguish pre-release exclusion from plain out-of-range
+          var numericOk = sets.some(function (set) { return set.every(function (c) { return testComparator(pv, c); }); });
+          if (numericOk) why = "excluded: pre-release not opted into at this version";
+          else why = "outside the bounds";
+        } else {
+          why = "outside the bounds";
+        }
+        html += '<tr><td class="ver">' + esc(verStr(pv)) + '</td><td class="match ' + (ok ? "yes" : "no") + '">' + (ok ? "yes" : "no") + '</td><td class="why">' + esc(why) + '</td></tr>';
+      }
+      html += '</tbody></table>';
+    }
+
+    // findings
+    var findings = [];
+    // caret/tilde on zero-major note
+    if (/(^|\s)\^0\./.test(" " + rangeRaw)) {
+      findings.push(["info", "A caret on a <code>0.x</code> version does not allow minor bumps the way it does on <code>1.x</code> and up. <code>^0.2.3</code> only allows <code>0.2.*</code>."]);
+    }
+    // pre-release in any version line that is excluded
+    var hadPreExcluded = lines.some(function (l) {
+      var pv = parseVersion(l);
+      if (!pv || pv.pre.length === 0) return false;
+      if (satisfies(pv, sets)) return false;
+      return sets.some(function (set) { return set.every(function (c) { return testComparator(pv, c); }); });
+    });
+    if (hadPreExcluded) {
+      findings.push(["med", "A pre-release in your list is numerically inside the range but still excluded. To match it, the range must name a pre-release at the same <code>major.minor.patch</code> (for example <code>&gt;=1.2.4-0</code>)."]);
+    }
+    // range that matches nothing
+    var matchesNothing = sets.every(function (set) {
+      return set.some(function (c) {
+        // a <0.0.0 style impossible bound
+        return c.op === "<" && verStr(c.v) === "0.0.0";
+      });
+    });
+    if (matchesNothing) {
+      findings.push(["high", "This range cannot match any version."]);
+    }
+    if (rangeRaw.indexOf("||") !== -1) {
+      findings.push(["info", "<code>||</code> is a union: a version matches if it satisfies <em>any</em> of the comparator sets."]);
+    }
+
+    if (findings.length) {
+      html += '<ul class="findings">';
+      for (var f = 0; f < findings.length; f++) {
+        html += '<li class="' + findings[f][0] + '"><span class="tag">' + findings[f][0] + '</span>' + findings[f][1] + '</li>';
+      }
+      html += '</ul>';
+    }
+
+    html += '</div>';
+    outEl.innerHTML = html;
+  }
+
+  // ---- url hash state ----
+
+  function saveHash() {
+    var payload = { r: rangeEl.value, v: versionsEl.value };
+    var enc = "";
+    try { enc = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))); } catch (_) { return; }
+    var target = enc ? "#" + enc : location.pathname;
+    if (("#" + enc) !== location.hash) history.replaceState(null, "", target);
+  }
+
+  function loadHash() {
+    if (!location.hash) return false;
+    try {
+      var bin = atob(location.hash.slice(1));
+      var json = decodeURIComponent(escape(bin));
+      var payload = JSON.parse(json);
+      if (typeof payload.r === "string") rangeEl.value = payload.r;
+      if (typeof payload.v === "string") versionsEl.value = payload.v;
+      return true;
+    } catch (_) { return false; }
+  }
+
+  // ---- presets ----
+
+  PRESETS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p.label;
+    b.addEventListener("click", function () {
+      rangeEl.value = p.range;
+      versionsEl.value = p.versions;
+      render();
+      saveHash();
+    });
+    presetsEl.appendChild(b);
+  });
+
+  rangeEl.addEventListener("input", function () { render(); saveHash(); });
+  versionsEl.addEventListener("input", function () { render(); saveHash(); });
+
+  if (!loadHash()) {
+    rangeEl.value = PRESETS[0].range;
+    versionsEl.value = PRESETS[0].versions;
+  }
+  render();
+
+  // expose internals for offline testing
+  function satisfiesStr(versionStr, rangeStr) {
+    var v = parseVersion(String(versionStr).trim());
+    if (!v) return false;
+    var sets = parseRange(String(rangeStr));
+    return satisfies(v, sets);
+  }
+  globalThis.__SEMVER = { parseVersion: parseVersion, parseRange: parseRange, satisfies: satisfies, satisfiesStr: satisfiesStr, compare: compare, setStr: setStr, verStr: verStr };
+})();
+</script>
+</body>
+</html>
